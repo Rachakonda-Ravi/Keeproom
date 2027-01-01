@@ -1,0 +1,54 @@
+Keeproom Source-Available License 1.0
+
+Copyright (c) 2027 Rachakonda-Ravi and the respective copyright holders.
+Official repository: https://github.com/Rachakonda-Ravi/Keeproom
+
+1. Scope
+This license covers the Keeproom source code, application binaries, documentation,
+artwork and screenshots provided by the rights holders in this repository and
+its releases ("Software"). Third-party materials remain subject to their own
+terms. This is a source-available license with distribution restrictions.
+
+2. Use and private modification
+You may download, install, run and study the Software for any lawful purpose.
+You may make private copies, modify the Software, and compile and run your
+modified versions privately. Keep the copyright and license notices intact.
+These permissions are worldwide, royalty-free and non-exclusive.
+
+3. GitHub fork exception
+You may use GitHub's native fork feature to create and maintain a source fork
+that GitHub visibly identifies as part of the official repository's fork
+network. You may post source edits in that fork and submit changes back to the
+official repository. Retain this license and identify your changes. Do not
+claim your fork is an official release. This exception does not authorize
+publishing compiled builds, packages, APKs, hosted applications or releases.
+It does not cover a detached repository, mirror, or a copy merely labeled
+"fork". Nothing here limits permissions required by GitHub's Terms of Service.
+
+4. Other publication and distribution
+Except for the permissions above or rights granted by applicable law, you must
+obtain prior written permission from the relevant rights holders to publish,
+share with third parties, distribute, sublicense, sell or publicly host the
+Software or any modified version, in whole or in part. This includes unchanged
+APKs, app store listings, independent GitHub uploads and other websites.
+The extent of the changes does not by itself grant permission. You may always
+link to the official repository and its releases.
+
+5. User content
+This license does not apply to your own notes, files, backups or media exports
+merely because you used Keeproom to create, store or process them. You remain
+responsible for rights in the content you use. No ownership of your content
+transfers to the Software's authors.
+
+6. Limits and termination
+All other rights are reserved. This license grants no trademark rights or
+endorsement. If you violate these terms, the permissions granted by this
+license terminate. Rights you have independently under applicable law remain
+unaffected.
+
+7. Disclaimer
+To the extent permitted by applicable law, the Software is provided "as is",
+without warranties of any kind, including merchantability, fitness for a
+particular purpose and non-infringement. To the extent permitted by applicable
+law, the authors and rights holders are not liable for any damages arising
+from the Software or its use, including loss of data.
