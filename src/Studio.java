@@ -172,6 +172,10 @@ class Studio {
   }
 
   void export() {
+    if (track.raised) {
+      m.toast("Place the lifted clip or cancel first.");
+      return;
+    }
     if (total() < 100000) {
       m.toast("Add an audio or video clip");
       return;
@@ -212,18 +216,358 @@ class Studio {
     return thumbs.get(id);
   }
 
+  View tool(LinearLayout row, String name, int kind, Runnable go) {
+    if (kind >= 3 && !m.p.getBoolean("editorIcons", false)) return btn(row, name, -2, go);
+    View icon =
+        new View(m) {
+          final Paint p = new Paint(1);
+
+          protected void onDraw(Canvas c) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.95f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(m.ink);
+            float z = d(23) / 24f;
+            c.translate(getWidth() / 2f - 12 * z, getHeight() / 2f - 12 * z);
+            c.scale(z, z);
+            if (kind < 2) {
+              if (kind == 1) c.scale(-1, 1, 12, 12);
+              c.drawLine(4, 12, 20, 12, p);
+              c.drawLine(4, 12, 11, 5, p);
+              c.drawLine(4, 12, 11, 19, p);
+            } else if (kind == 2) {
+              c.drawLine(3, 6, 21, 6, p);
+              c.drawLine(9, 3, 15, 3, p);
+              Path bin = new Path();
+              bin.moveTo(5, 6);
+              bin.lineTo(6, 21);
+              bin.lineTo(18, 21);
+              bin.lineTo(19, 6);
+              c.drawPath(bin, p);
+              c.drawLine(10, 10, 10, 17, p);
+              c.drawLine(14, 10, 14, 17, p);
+            } else if (kind == 3) {
+              c.drawCircle(6, 6, 3, p);
+              c.drawCircle(6, 18, 3, p);
+              c.drawLine(8, 8, 20, 20, p);
+              c.drawLine(8, 16, 20, 4, p);
+            } else if (kind == 4) {
+              c.drawRoundRect(2, 6, 22, 18, 2, 2, p);
+              c.drawLine(7, 3, 7, 21, p);
+              c.drawLine(17, 3, 17, 21, p);
+            } else {
+              c.drawRoundRect(2, 4, 22, 20, 2, 2, p);
+              c.drawCircle(8, 9, 1.4f, p);
+              Path hill = new Path();
+              hill.moveTo(3, 18);
+              hill.lineTo(9, 13);
+              hill.lineTo(12, 16);
+              hill.lineTo(16, 11);
+              hill.lineTo(21, 17);
+              c.drawPath(hill, p);
+            }
+          }
+        };
+    icon.setContentDescription(name);
+    icon.setTooltipText(name);
+    icon.setFocusable(true);
+    icon.setOnClickListener(v -> go.run());
+    icon.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(m.bubble), m.round(m.panel, 22), null));
+    m.add(row, icon, 44, 42, 0);
+    m.gap(row, 5);
+    return icon;
+  }
+
+  FrameLayout mediaPane, monitor;
+  View fit, toolsBar, transportBar, liftBar;
+  TextView mediaToggle, monitorToggle, parkTitle, liftButton;
+  boolean compact, hideMedia, hideMonitor, tracking, swiping;
+  float firstX, firstY;
+  int mediaWidth, initialWidth, normalHeight;
+  android.animation.ValueAnimator animator;
+
+  void resize(int w) {
+    mediaPane.getLayoutParams().width = Math.max(0, Math.min(mediaWidth, w));
+    mediaPane.requestLayout();
+  }
+
+  void media(boolean closed) {
+    if (animator != null) animator.cancel();
+    hideMedia = closed;
+    m.p.edit().putBoolean("studioMediaHidden", closed).apply();
+    mediaToggle.setBackground(m.round(closed ? m.panel : m.bubble, 20));
+    mediaToggle.setTextColor(closed ? m.ink : m.accent);
+    animator = android.animation.ValueAnimator.ofInt(mediaPane.getWidth(), closed ? 0 : mediaWidth);
+    animator.setDuration(185);
+    animator.addUpdateListener(a -> resize((int) a.getAnimatedValue()));
+    animator.start();
+    m.handler.postDelayed(
+        () -> {
+          if (m.studio == this) {
+            refresh();
+            follow();
+          }
+        },
+        210);
+  }
+
+  boolean swipe(MotionEvent e) {
+    if (mediaPane == null || !m.p.getBoolean("swipe", true)) return false;
+    int kind = e.getActionMasked();
+    float x = e.getRawX(), y = e.getRawY();
+    if (kind == 0) {
+      int[] pos = new int[2];
+      mediaPane.getLocationOnScreen(pos);
+      initialWidth = mediaPane.getWidth();
+      firstX = x;
+      firstY = y;
+      swiping = false;
+      tracking =
+          y >= pos[1]
+              && y < pos[1] + mediaPane.getHeight()
+              && x >= pos[0]
+              && x < pos[0] + initialWidth + d(15);
+    }
+    if (!tracking) return false;
+    float dx = x - firstX, dy = y - firstY;
+    if (kind == 2) {
+      if (!swiping && Math.abs(dy) > d(9) && Math.abs(dy) > Math.abs(dx)) {
+        tracking = false;
+        return false;
+      }
+      if (!swiping
+          && Math.abs(dx) > d(12)
+          && Math.abs(dx) > Math.abs(dy) * 1.4
+          && (hideMedia ? dx > 0 : dx < 0)) {
+        swiping = true;
+        if (animator != null) animator.cancel();
+        MotionEvent cancel = MotionEvent.obtain(e);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        m.getWindow().superDispatchTouchEvent(cancel);
+        cancel.recycle();
+      }
+      if (swiping) {
+        resize(initialWidth + Math.round(dx));
+        return true;
+      }
+    }
+    if (kind == 1 || kind == 3) {
+      tracking = false;
+      if (swiping) {
+        swiping = false;
+        media(kind == 3 || Math.abs(dx) < d(30) ? hideMedia : dx < 0);
+        return true;
+      }
+    }
+    return swiping;
+  }
+
+  void layout() {
+    boolean has = !photos.isEmpty(), show = has && !hideMonitor;
+    monitor.setVisibility(show ? View.VISIBLE : View.GONE);
+    monitorToggle.setVisibility(has ? View.VISIBLE : View.GONE);
+    monitorToggle.setText(show ? "Hide preview" : "Show preview");
+    fit.setVisibility(has ? View.VISIBLE : View.GONE);
+    liftButton.setVisibility(!visual && audio.size() > 1 ? View.VISIBLE : View.GONE);
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) sc.getLayoutParams();
+    int desired = show ? d(normalHeight) : 0;
+    if (lp.height != desired) {
+      lp.height = desired;
+      lp.weight = show ? 0 : 1;
+      sc.setLayoutParams(lp);
+    }
+  }
+
+  void parked(boolean value) {
+    track.raised = value;
+    play.setEnabled(!value);
+    play.setAlpha(value ? .35f : 1f);
+    liftBar.setVisibility(value ? 0 : 8);
+    toolsBar.setVisibility(value ? 8 : 0);
+    if (value) {
+      parkTitle.setText(sourceName(audio.get(selected)) + " lifted   ·   Tap a gap or drag down");
+    }
+    track.invalidate();
+  }
+
+  void lift() {
+    if (visual || audio.size() < 2 || track.raised) return;
+    pause();
+    track.target = -1;
+    track.finger = sc.getScrollX() + sc.getWidth() * .5f;
+    parked(true);
+    track.performHapticFeedback(0);
+  }
+
+  SeekBar overview;
+  boolean scrubbing;
+
+  void navigate(long time) {
+    pause();
+    cursor = Math.max(0, Math.min(total(), time));
+    if (!track.raised && !clips().isEmpty()) selected = Math.max(0, locate(cursor, visual));
+    sc.scrollTo(Math.max(0, px(cursor) - sc.getWidth() / 2), 0);
+    preview();
+  }
+
+  void jump() {
+    pause();
+    Main.Sheet s = m.new Sheet("Go to time");
+    LinearLayout row = m.box(0, 0);
+    m.add(s.body, row, -1, 62, 0);
+    String[] units = {"Hours", "Minutes", "Seconds"};
+    EditText[] value = new EditText[3];
+    for (int j = 0; j < 3; j++) {
+      EditText e = value[j] = new EditText(m);
+      e.setHint(units[j]);
+      e.setTextSize(15);
+      e.setTextColor(m.ink);
+      e.setHintTextColor(m.sub);
+      e.setSingleLine();
+      e.setInputType(j == 2 ? 8194 : 2);
+      e.setGravity(17);
+      e.setBackground(m.round(m.panel, 14));
+      m.add(row, e, 0, 48, 1);
+      m.gap(row, 5);
+    }
+    TextView note =
+        m.label("From 0:00 to " + stamp(total()) + "   ·   Empty fields count as zero", 13, m.sub);
+    m.add(s.body, note, -1, 48, 0);
+    m.add(
+        s.wrap,
+        m.button(
+            "Go",
+            m.accent,
+            m.on(),
+            () -> {
+              try {
+                double[] parts = new double[3];
+                for (int i = 0; i < 3; i++) {
+                  String str = value[i].getText().toString().trim().replace(',', '.');
+                  parts[i] = str.isEmpty() ? 0 : Double.parseDouble(str);
+                }
+                double time = parts[0] * 3600 + parts[1] * 60 + parts[2];
+                if (!Double.isFinite(time)
+                    || parts[0] < 0
+                    || parts[1] < 0
+                    || parts[2] < 0
+                    || parts[2] >= 60
+                    || time * 1000000 > total()) throw new NumberFormatException();
+                s.dialog.dismiss();
+                navigate(Math.round(time * 1000000));
+              } catch (Exception ex) {
+                note.setText("Enter a time within the project. Seconds must be below 60.");
+              }
+            }),
+        -1,
+        46,
+        0);
+    s.show();
+  }
+
+  void skip(LinearLayout row, boolean end) {
+    View b =
+        new View(m) {
+          final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+          protected void onDraw(Canvas c) {
+            float unit = d(22) / 24f;
+            c.translate(getWidth() / 2f - unit * 12, getHeight() / 2f - unit * 12);
+            c.scale(unit, unit);
+            if (end) c.scale(-1, 1, 12, 12);
+            pen.setColor(m.ink);
+            c.drawRoundRect(4, 4, 6.5f, 20, 1, 1, pen);
+            Path tri = new Path();
+            tri.moveTo(8, 12);
+            tri.lineTo(19, 4.5f);
+            tri.lineTo(19, 19.5f);
+            tri.close();
+            c.drawPath(tri, pen);
+          }
+        };
+    b.setFocusable(true);
+    b.setContentDescription(end ? "Jump to end" : "Jump to start");
+    b.setTooltipText(b.getContentDescription());
+    b.setOnClickListener(v -> navigate(end ? total() : 0));
+    m.add(row, b, compact ? 36 : 44, 42, 0);
+  }
+
+  void timelineNav(LinearLayout bar) {
+    clock = m.label("", compact ? 12 : 14, m.ink);
+    clock.setPadding(d(2), 0, d(2), 0);
+    clock.setGravity(17);
+    clock.setMaxLines(compact ? 2 : 1);
+    clock.setTextSize(compact ? 12 : 14);
+    clock.setOnClickListener(v -> jump());
+    clock.setTooltipText("Go to time");
+    clock.setAutoSizeTextTypeUniformWithConfiguration(
+        9, compact ? 12 : 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    m.add(bar, clock, compact ? 82 : 172, 42, 0);
+    skip(bar, false);
+    overview = new SeekBar(m);
+    overview.setMax(1000000);
+    overview.setContentDescription("Seek through the whole project");
+    overview.setProgressTintList(android.content.res.ColorStateList.valueOf(m.accent));
+    overview.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(m.sub));
+    overview.setThumbTintList(android.content.res.ColorStateList.valueOf(m.accent));
+    overview.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar b) {
+            scrubbing = true;
+            pause();
+          }
+
+          public void onStopTrackingTouch(SeekBar b) {
+            scrubbing = false;
+            preview();
+          }
+
+          public void onProgressChanged(SeekBar b, int n, boolean user) {
+            if (user) navigate(Math.round(total() * (double) n / b.getMax()));
+          }
+        });
+    m.add(bar, overview, 0, 44, 1);
+    skip(bar, true);
+  }
+
   void draw() {
+    if (animator != null) animator.cancel();
+    tracking = swiping = false;
+    compact = m.getResources().getConfiguration().screenHeightDp < 460;
+    hideMedia = m.p.getBoolean("studioMediaHidden", compact);
+    hideMonitor = m.p.getBoolean("studioPreviewHidden", false);
     pause();
     LinearLayout root = m.box(1, m.bg), top = m.box(0, m.bar);
-    m.add(root, top, -1, 56, 0);
+    m.add(root, top, -1, compact ? 46 : 56, 0);
     m.gap(top, 10);
     btn(top, "‹  Back", -2, () -> leave(false));
-    TextView heading = m.label("Manual Merge   /   " + m.name(m.key), 17, m.ink);
+    mediaToggle = btn(top, "Media", -2, () -> media(!hideMedia));
+    mediaToggle.setBackground(m.round(hideMedia ? m.panel : m.bubble, 20));
+    mediaToggle.setTextColor(hideMedia ? m.ink : m.accent);
+    TextView heading = m.label((compact ? "" : "Manual Merge   /   ") + m.name(m.key), 17, m.ink);
     heading.setSingleLine();
     m.add(top, heading, 0, -2, 1);
+    monitorToggle =
+        btn(
+            top,
+            "Hide preview",
+            -2,
+            () -> {
+              hideMonitor = !hideMonitor;
+              m.p.edit().putBoolean("studioPreviewHidden", hideMonitor).apply();
+              layout();
+              preview();
+            });
     m.add(
         top,
         m.undoButton(() -> {
+          if (track.raised) {
+            track.cancelLift();
+            return;
+          }
           if (history.isEmpty()) {
             m.toast("No edits yet");
             return;
@@ -246,16 +590,20 @@ class Studio {
     LinearLayout body = m.box(0, m.bg);
     m.add(root, body, -1, 0, 1);
     LinearLayout lib = m.box(1, m.bar);
-    m.add(body, lib, 0, -1, .25f);
+    mediaPane = new FrameLayout(m);
+    int drawer =
+        Math.min(340, Math.max(242, m.getResources().getConfiguration().screenWidthDp / 4));
+    mediaWidth = d(drawer);
+    mediaPane.addView(lib, new FrameLayout.LayoutParams(mediaWidth, -1));
+    m.add(body, mediaPane, hideMedia ? 0 : drawer, -1, 0);
     m.add(lib, m.label("Media   ·   " + library.size(), 16, m.ink), -1, 38, 0);
     ScrollView ls = new ScrollView(m);
     LinearLayout rows = m.box(1, m.bar);
     ls.addView(rows);
     m.add(lib, ls, -1, 0, 1);
-    TextView help = m.label("Drag clips to reorder. Scroll the time ruler to pan.", 13, m.sub);
+    TextView help = m.label("Lift audio to move it. Swipe left to hide media.", 13, m.sub);
     help.setMaxLines(3);
-    m.add(lib, help, -1, 68, 0);
-    int i = 0;
+    if (!compact) m.add(lib, help, -1, 68, 0);
     for (JSONObject x : library) {
       LinearLayout row = m.box(0, 0);
       m.add(rows, row, -1, 58, 0);
@@ -269,19 +617,40 @@ class Studio {
         m.add(
             row, m.label(x.optString("type").equals("video") ? "▷" : "♫", 24, m.accent), 52, 48, 0);
       LinearLayout desc = m.box(1, 0);
-      TextView item = m.label(x.optString("name"), 13, m.ink);
+      String label = sourceName(x);
+      TextView item = m.label(label, 15, m.ink);
+      item.setTypeface(Typeface.DEFAULT_BOLD);
+      item.setPadding(d(8), 0, 0, 0);
       item.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
       item.setSingleLine();
       m.add(desc, item, -1, -2, 0);
       m.add(
           desc,
-          m.label((++i) + "   ·   " + (pic ? "Image" : Engine.time(x.optLong("us"))), 11, m.sub),
+          m.label(
+              m.p.getBoolean("editorNames", false)
+                  ? x.optString("name")
+                  : (pic ? "Image" : Engine.time(x.optLong("us"))),
+              12,
+              m.sub),
           -1,
           -2,
           0);
+      TextView detail = (TextView) desc.getChildAt(1);
+      detail.setSingleLine();
+      detail.setPadding(d(8), d(2), 0, 0);
+      detail.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
       m.add(row, desc, 0, -2, 1);
-      row.setOnClickListener(v -> find(x));
-      TextView plus = m.button("+", m.panel, m.accent, () -> append(x));
+      row.setOnClickListener(v -> {
+        if (!track.raised) find(x);
+      });
+      TextView plus =
+          m.button(
+              "+",
+              m.panel,
+              m.accent,
+              () -> {
+                if (!track.raised) append(x);
+              });
       plus.setPadding(0, 0, 0, 0);
       plus.setTextSize(19);
       m.add(row, plus, 34, 34, 0);
@@ -333,54 +702,86 @@ class Studio {
         };
     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
     image.setBackgroundColor(photos.isEmpty() ? m.bg : Color.BLACK);
-    FrameLayout preview = new FrameLayout(m);
+    FrameLayout preview = monitor = new FrameLayout(m);
     preview.addView(image, -1, -1);
     caption = m.label("", 17, m.ink);
     caption.setGravity(17);
     preview.addView(caption, -1, -1);
     m.add(edit, preview, -1, 0, 1);
     LinearLayout transport = m.box(0, m.bar);
-    m.add(edit, transport, -1, 48, 0);
+    transportBar = transport;
+    m.add(edit, transport, -1, compact ? 44 : 48, 0);
     m.gap(transport, 6);
-    play = btn(transport, "▶", 54, this::toggle);
-    clock = m.label("", 14, m.ink);
-    m.add(transport, clock, 0, -2, 1);
+    play = btn(transport, "▶", compact ? 42 : 54, this::toggle);
+    timelineNav(transport);
     btn(transport, "−", 44, () -> zoom(.65));
     btn(transport, "＋", 44, () -> zoom(1.6));
-    boolean shortScreen = m.getResources().getConfiguration().screenHeightDp < 520;
-    int ht = shortScreen ? 123 : 164;
+    LinearLayout lifted = m.box(0, m.bar);
+    liftBar = lifted;
+
+    parkTitle = m.label("", 14, m.accent);
+    m.add(lifted, parkTitle, 0, -1, 1);
+    btn(lifted, "Cancel", -2, () -> track.cancelLift());
+    lifted.setVisibility(8);
+    int ht = normalHeight = compact ? 111 : 164;
     sc = new HorizontalScrollView(m);
     sc.setFillViewport(true);
     track = new Track();
-    sc.addView(track, 1, d(ht));
+    sc.addView(track, 1, -1);
     m.add(edit, sc, -1, ht, 0);
     HorizontalScrollView actions = new HorizontalScrollView(m);
     LinearLayout tools = m.box(0, m.bar);
     actions.addView(tools);
-    m.add(edit, actions, -1, 52, 0);
+    toolsBar = actions;
+    m.add(edit, actions, -1, compact ? 46 : 52, 0);
+    m.add(edit, lifted, -1, compact ? 46 : 52, 0);
     selection = m.label("", 13, m.sub);
-    m.add(tools, selection, -2, 48, 0);
-    btn(tools, "‹ Move", -2, () -> move(selected - 1));
-    btn(tools, "Move ›", -2, () -> move(selected + 1));
-    btn(tools, "Split", -2, this::split);
-    btn(tools, "Trim", -2, this::trim);
-    btn(tools, "Remove", -2, this::remove);
-    btn(
-        tools,
-        "Fit photos",
-        -2,
-        () -> {
-          mark();
-          custom = false;
-          refresh();
-        });
+    if (!compact) m.add(tools, selection, -2, 48, 0);
+    m.gap(tools, 5);
+    tool(tools, "Move left", 0, () -> move(selected - 1));
+    tool(tools, "Move right", 1, () -> move(selected + 1));
+    liftButton = btn(tools, "Lift", -2, this::lift);
+    tool(tools, "Split", 3, this::split);
+    tool(tools, "Trim", 4, this::trim);
+    tool(tools, "Remove", 2, this::remove);
+    fit =
+        tool(
+            tools,
+            "Fit photos",
+            5,
+            () -> {
+              mark();
+              custom = false;
+              refresh();
+            });
+    root.setOnApplyWindowInsetsListener((v, insets) -> {
+      v.setPadding(
+          insets.getSystemWindowInsetLeft(),
+          insets.getSystemWindowInsetTop(),
+          insets.getSystemWindowInsetRight(),
+          insets.getSystemWindowInsetBottom());
+      return insets;
+    });
     m.setContentView(root);
-    m.getWindow().getDecorView().setSystemUiVisibility(5894);
-    if (Build.VERSION.SDK_INT >= 30 && m.getWindow().getInsetsController() != null)
-      m.getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+    immersive();
+    root.postDelayed(
+        () -> {
+          if (m.studio == this && root.isAttachedToWindow() && root.hasWindowFocus()) immersive();
+        },
+        600);
     shown = "";
     refresh();
     sc.post(this::refresh);
+  }
+
+  void immersive() {
+    m.getWindow().getDecorView().setSystemUiVisibility(5894);
+    if (Build.VERSION.SDK_INT >= 30 && m.getWindow().getInsetsController() != null) {
+      m.getWindow()
+          .getInsetsController()
+          .setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+      m.getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+    }
   }
 
   void find(JSONObject x) {
@@ -528,7 +929,7 @@ class Studio {
   }
 
   void zoom(double f) {
-    scale = Math.max(0.0000001, Math.min(.001, scale * f));
+    scale = Math.max(0.000000001, Math.min(.001, scale * f));
     refresh();
     follow();
   }
@@ -539,11 +940,12 @@ class Studio {
 
   void refresh() {
     if (m.studio != this) return;
+    layout();
     arrange();
     if (total() > 0 && sc.getWidth() > 0) {
       double unit = m.getResources().getDisplayMetrics().density;
       double fit = (sc.getWidth() / unit - 26) / total();
-      scale = Math.max(scale, Math.min(.001, fit));
+      scale = Math.min(8000000.0 / (unit * total()), Math.max(scale, Math.min(.001, fit)));
     }
     selected = Math.max(0, Math.min(selected, clips().size() - 1));
     track.getLayoutParams().width = Math.max(sc.getWidth(), px(total()) + d(42));
@@ -554,11 +956,31 @@ class Studio {
 
   void preview() {
     track.invalidate();
+    if (!scrubbing)
+      overview.setProgress((int) Math.round(cursor * 1000000.0 / Math.max(1L, total())));
+    liftButton.setVisibility(!visual && audio.size() > 1 ? 0 : 8);
     image.invalidate();
-    clock.setText(stamp(cursor) + "  /  " + Engine.time(total()));
-    selection.setText(
-        clips().isEmpty() ? "Timeline" : (visual ? "Photo " : "Clip ") + (selected + 1));
+    String currentTime = stamp(cursor);
+    String endTime = Engine.time(total());
+    if (compact) {
+      android.text.SpannableString times =
+          new android.text.SpannableString(currentTime + "\n" + endTime);
+      times.setSpan(
+          new android.text.style.ForegroundColorSpan(m.sub),
+          currentTime.length() + 1,
+          times.length(),
+          33);
+      times.setSpan(
+          new android.text.style.RelativeSizeSpan(.87f),
+          currentTime.length() + 1,
+          times.length(),
+          33);
+      clock.setText(times);
+    } else clock.setText(currentTime + "  /  " + endTime);
+    clock.setContentDescription("Go to time. " + currentTime + " of " + endTime);
+    selection.setText(clips().isEmpty() ? "Timeline" : sourceName(clips().get(selected)));
     play.setText(playing ? "Ⅱ" : "▶");
+    if (monitor.getVisibility() != 0 || scrubbing) return;
     int i = locate(cursor, true);
     if (i >= 0) {
       JSONObject x = photos.get(i);
@@ -651,7 +1073,83 @@ class Studio {
         }
       };
 
+  String sourceName(JSONObject clip) {
+    int n = 1;
+    for (JSONObject x : library) {
+      if (x.optString("id").equals(clip.optString("id"))) break;
+      n++;
+    }
+    String type = clip.optString("type");
+    return (type.equals("image") ? "Photo " : type.equals("video") ? "Video " : "Audio ") + n;
+  }
+
   class Track extends View {
+    boolean raised, carrying, panning;
+    float downY, rawDown, screenX;
+    int originalScroll;
+
+    void cancelLift() {
+      removeCallbacks(autoScroll);
+      carrying = false;
+      target = -1;
+      parked(false);
+      refresh();
+    }
+
+    int lane() {
+      return photos.isEmpty() && !raised ? d(27) : d(27) + (getHeight() - d(27)) / 2;
+    }
+
+    int slot(float x) {
+      int at = 0;
+      long pos = 0;
+      for (int j = 0; j < audio.size(); j++) {
+        long len = length(audio.get(j));
+        if (x < px(pos + len / 2)) break;
+        if (j != selected) at++;
+        pos += len;
+      }
+      return Math.max(0, Math.min(at, audio.size() - 1));
+    }
+
+    int marker() {
+      int boundary = target > selected ? target + 1 : target;
+      return px(start(boundary, false));
+    }
+
+    Runnable autoScroll =
+        new Runnable() {
+          public void run() {
+            if (!raised || !carrying || track != Track.this || m.studio != Studio.this) return;
+            int dir = screenX < d(32) ? -1 : screenX > sc.getWidth() - d(32) ? 1 : 0;
+            if (dir != 0) {
+              sc.scrollBy(dir * d(5), 0);
+              finger = sc.getScrollX() + screenX;
+              target = slot(finger);
+              invalidate();
+            }
+            postOnAnimation(this);
+          }
+        };
+
+    void carry(float x) {
+      finger = x;
+      screenX = x - sc.getScrollX();
+      target = slot(x);
+      if (!carrying) {
+        carrying = true;
+        postOnAnimation(autoScroll);
+      }
+      invalidate();
+    }
+
+    void drop(float x) {
+      int dest = slot(x);
+      cancelLift();
+      move(dest);
+      performHapticFeedback(0);
+    }
+
     Paint paint = new Paint(1);
     float down;
     boolean edge, drag, onClip;
@@ -666,11 +1164,11 @@ class Studio {
     }
 
     protected void onMeasure(int w, int h) {
-      setMeasuredDimension(Math.max(sc.getWidth(), px(total()) + d(42)), getLayoutParams().height);
+      setMeasuredDimension(Math.max(sc.getWidth(), px(total()) + d(42)), MeasureSpec.getSize(h));
     }
 
     protected void onDraw(Canvas c) {
-      int y = d(27), h = (getHeight() - y) / 2;
+      int y = d(27), h = (getHeight() - y) / (photos.isEmpty() && !raised ? 1 : 2);
       paint.setTextSize(d(11));
       paint.setColor(m.sub);
       int step = d(98);
@@ -682,9 +1180,10 @@ class Studio {
       }
       for (int t = 0; t < 2; t++) {
         boolean pic = t == 0;
+        if (pic && (photos.isEmpty() || raised)) continue;
         ArrayList<JSONObject> a = pic ? photos : audio;
         long pos = 0;
-        float top = y + t * h + 3, bot = top + h - 7;
+        float top = (pic ? y : lane()) + 3, bot = top + h - 7;
         if (a.isEmpty()) {
           paint.setColor(m.sub);
           c.drawText(pic ? "Photos" : "Audio", sc.getScrollX() + d(15), top + d(23), paint);
@@ -696,39 +1195,53 @@ class Studio {
           int right = px(pos) - 2;
           if (right < sc.getScrollX() || left > sc.getScrollX() + sc.getWidth()) continue;
           boolean active = visual == pic && selected == j;
+          if (active && raised) {
+            paint.setColor(m.panel);
+            paint.setAlpha(85);
+            c.drawRoundRect(left, top, right, bot, d(6), d(6), paint);
+            paint.setAlpha(255);
+            continue;
+          }
           paint.setColor(active && drag ? m.accent : pic ? m.panel : m.bubble);
           c.drawRoundRect(left, top, right, bot, d(7), d(7), paint);
           c.save();
           c.clipRect(left, top, right, bot);
-          float tx = left + d(8);
+          float tx = Math.max(left, sc.getScrollX()) + d(8);
           if (pic) {
             Bitmap b = thumb(x);
             if (b != null) {
-              float width = (bot - top - 8) * b.getWidth() / b.getHeight();
-              c.drawBitmap(b, null, new RectF(left + 4, top + 4, left + 4 + width, bot - 4), paint);
+              float width =
+                  Math.min(
+                      (bot - top - 8) * b.getWidth() / b.getHeight(),
+                      Math.max(0, (right - left) * .46f));
+              float hh = width * b.getHeight() / b.getWidth();
+              c.drawBitmap(
+                  b,
+                  null,
+                  new RectF(left + 4, (top + bot - hh) / 2, left + 4 + width, (top + bot + hh) / 2),
+                  paint);
               tx += width;
             }
           }
           paint.setColor(active && drag ? m.on() : m.ink);
-          int num = 1;
-          for (JSONObject lib : library) {
-            if (lib.optString("id").equals(x.optString("id"))) break;
-            num++;
+          String label = sourceName(x);
+          if (right - tx < paint.measureText(label) + d(5)) {
+            tx = left + d(5);
+            paint.setColor(pic ? m.panel : m.bubble);
+            c.drawRect(left, top, right, top + d(21), paint);
+            paint.setColor(m.ink);
           }
-          String label = (pic ? "Photo " : "Audio ") + num;
-          c.drawText(
-              label + "    " + Engine.time(pic ? x.optLong("span") : length(x)),
-              tx,
-              top + d(19),
-              paint);
-          if (right - left > d(90)) {
+          c.drawText(label, tx, top + d(16), paint);
+          if (bot - top > d(36))
+            c.drawText(Engine.time(pic ? x.optLong("span") : length(x)), tx, top + d(30), paint);
+          if (right - left > d(135)) {
             paint.setStrokeWidth(d(2));
             paint.setStrokeCap(Paint.Cap.ROUND);
             for (int q = 0; q < 2; q++)
               for (int r = 0; r < 3; r++)
                 c.drawPoint(right - d(19) + q * d(5), (top + bot) / 2 + d((r - 1) * 5), paint);
           }
-          if (!pic) {
+          if (!pic && bot - top > d(46)) {
             paint.setColor(m.accent);
             for (float q = Math.max(tx, sc.getScrollX());
                 q < Math.min(right - d(5), sc.getScrollX() + sc.getWidth());
@@ -750,6 +1263,29 @@ class Studio {
           }
         }
       }
+      if (raised && !audio.isEmpty()) {
+        int left = sc.getScrollX(), w = sc.getWidth(), top = d(28), bottom = lane() - d(3);
+        paint.setColor(m.panel);
+        c.drawRoundRect(left + d(4), top, left + w - d(4), bottom, d(8), d(8), paint);
+        float center = carrying ? finger : left + w / 2f;
+        String text =
+            sourceName(audio.get(selected))
+                + (target >= 0 ? "   →   " + (target + 1) : "   ·   Lifted");
+        float half = paint.measureText(text) / 2 + d(18);
+        center = Math.max(left + half, Math.min(left + w - half, center));
+        float mid = (top + bottom) / 2f, hh = Math.min(d(21), (bottom - top) / 2f);
+        paint.setColor(m.accent);
+        c.drawRoundRect(center - half, mid - hh, center + half, mid + hh, d(10), d(10), paint);
+        paint.setColor(m.on());
+        c.drawText(text, center - half + d(18), mid + d(4), paint);
+        if (target >= 0) {
+          float x = Math.max(left + d(3), Math.min(left + w - d(3), marker()));
+          paint.setColor(0xffff935b);
+          c.drawRect(x - d(2), bottom, x + d(2), getHeight(), paint);
+          c.drawCircle(x, bottom, d(5), paint);
+        }
+        return;
+      }
       if (drag && target >= 0) {
         paint.setColor(m.accent);
         float fx = Math.min(getWidth() - d(104), Math.max(0, finger - d(50)));
@@ -764,16 +1300,53 @@ class Studio {
       c.drawCircle(x, 7, d(5), paint);
     }
 
-    Runnable longTap =
-        () -> {
-          drag = true;
-          getParent().requestDisallowInterceptTouchEvent(true);
-          performHapticFeedback(0);
-        };
-
     public boolean onTouchEvent(MotionEvent e) {
       float x = e.getX();
       long t = Math.max(0, Math.min(total(), us(x)));
+      int action = e.getActionMasked();
+      float y = e.getY();
+      if (action == 0) {
+        downY = y;
+        rawDown = e.getRawX();
+        originalScroll = sc.getScrollX();
+        panning = false;
+      }
+      float dx = e.getRawX() - rawDown;
+      if (raised) {
+        if (action == 0) {
+          getParent().requestDisallowInterceptTouchEvent(true);
+          if (y >= d(27) && y < lane()) carry(x);
+        }
+        if (action == 2) {
+          if (carrying) carry(x);
+          else if (Math.abs(dx) > d(6)) {
+            panning = true;
+            sc.scrollTo(originalScroll - (int) dx, 0);
+            target = -1;
+            invalidate();
+          }
+        }
+        if (action == 1 || action == 3) {
+          boolean place =
+              action == 1
+                  && y >= lane()
+                  && y <= getHeight()
+                  && !panning
+                  && x >= 0
+                  && x <= px(total()) + d(40);
+          carrying = false;
+          removeCallbacks(autoScroll);
+          getParent().requestDisallowInterceptTouchEvent(false);
+          if (place) drop(x);
+          else {
+            target = -1;
+            invalidate();
+          }
+          onClip = false;
+          drag = false;
+        }
+        return true;
+      }
       switch (e.getActionMasked()) {
         case 0:
           pause();
@@ -783,7 +1356,7 @@ class Studio {
           target = -1;
           onClip = false;
           if (e.getY() > d(27)) {
-            visual = e.getY() < d(27) + (getHeight() - d(27)) / 2;
+            visual = !photos.isEmpty() && e.getY() < lane();
             selected = locate(t, visual);
             if (selected < 0) {
               selected = 0;
@@ -813,7 +1386,20 @@ class Studio {
           preview();
           return true;
         case 2:
-          if (onClip && Math.abs(x - down) > d(5)) drag = true;
+          if (onClip && !visual) {
+            if (!panning
+                && audio.size() > 1
+                && downY - y > d(14)
+                && downY - y > Math.abs(dx) * .65) {
+              lift();
+              carry(x);
+              return true;
+            }
+            if (Math.abs(dx) > d(9)) panning = true;
+            if (panning) sc.scrollTo(originalScroll - (int) dx, 0);
+            return true;
+          }
+          if (onClip && visual && Math.abs(x - down) > d(12)) drag = true;
           if (edge) {
             long z = Math.min(bound - 150000, Math.max(initial + 150000, t));
             if (bound - initial > 300000) {
@@ -828,11 +1414,10 @@ class Studio {
             if (x - sc.getScrollX() > sc.getWidth() - d(26)) sc.scrollBy(d(12), 0);
             if (x - sc.getScrollX() < d(26)) sc.scrollBy(-d(12), 0);
             invalidate();
-          } else if (Math.abs(x - down) > d(6)) removeCallbacks(longTap);
+          }
           return true;
         case 1:
         case 3:
-          removeCallbacks(longTap);
           if (drag && target >= 0 && e.getActionMasked() == 1) {
             int to = locate(t, visual);
             move(to);

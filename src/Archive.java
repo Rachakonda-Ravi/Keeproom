@@ -18,7 +18,19 @@ class Archive {
   };
   static final int[] bounds = {3, 12, 3, 4, 6, 8};
   static final String[] switches = {
-    "global", "collapse", "swipe", "remember", "notify", "awake", "clean", "normalize", "confirm"
+    "global",
+    "collapse",
+    "swipe",
+    "remember",
+    "notify",
+    "awake",
+    "clean",
+    "normalize",
+    "confirm",
+    "editorIcons",
+    "editorNames",
+    "studioMediaHidden",
+    "studioPreviewHidden"
   };
 
   static void check(boolean ok) throws IOException {

@@ -1,17 +1,39 @@
 # Keeproom
 
-**A tablet workspace for narrated slideshows, notes and files.** Bring media in from Android's Share menu, arrange the messages and export a finished recording or video. Editing runs on the device. No account, ads or subscription.
+**Offline storage and media editing for Android phones and tablets.** Keep files and notes in a private library, trim and merge audio, join compatible videos and turn photos into narrated slideshows. Everything runs on your device. No account, ads or subscription.
 
-[Download Keeproom 1.0 for Android](https://github.com/Rachakonda-Ravi/Keeproom/releases/download/v1.0/Keeproom-1.0.apk) · [Release notes and checksum](https://github.com/Rachakonda-Ravi/Keeproom/releases/tag/v1.0) · [Build guide](docs/BUILD.md) · [License](LICENSE)
+[Download Keeproom 1.1 for Android](https://github.com/Rachakonda-Ravi/Keeproom/releases/download/v1.1/Keeproom-1.1.apk) · [Release notes](https://github.com/Rachakonda-Ravi/Keeproom/releases/tag/v1.1) · [Build guide](docs/BUILD.md) · [License](LICENSE)
+
+## Manual Merge in 1.1
+
+Use the full-project slider beside the clock to seek without playback. Its range stays the same when zooming. Jump to the start or end with the buttons beside it. Tap the clock to enter hours, minutes and seconds.
+
+Select audio and tap **Lift**, or drag it upward. The clip waits in the upper lane while you navigate. Drag it down at the orange insertion line or tap the desired gap. Cancel keeps the original order. Horizontal swipes on the audio track pan the timeline.
+
+Tap **Media** to show or hide the library. Swipe left on the panel to hide it or right from the editor's left edge to reopen it. **Hide preview** gives the timeline more space. Audio-only projects omit the photo track and preview automatically.
+
+Source numbers stay consistent across the media panel and timeline. Use **Settings → Appearance** to enable filenames or replace the Split, Trim and Fit photos labels with icons.
 
 ![Manual Merge with the Coastline journal preview, media library and two editing tracks](docs/screenshots/timeline.png)
 
+![A lifted clip ready to move](docs/screenshots/lift.png)
+
+![Tablet timeline with both panels collapsed](docs/screenshots/focus.png)
+
+### On a phone
+
+The library and conversation share one screen in turns. Rotate into landscape for Manual Merge. These Samsung Galaxy M30s examples show an audio-only timeline and the compact settings view.
+
+![Phone audio editor](docs/screenshots/phone-audio.png)
+
+<img src="docs/screenshots/phone-settings.png" width="300" alt="Phone settings">
+
 ## Install
 
-1. Use Android 10 or later. The tablet layout works best in landscape. Keeproom 1.0 was tested on a Samsung Galaxy Tab A11+.
+1. Use Android 10 or later. The tablet layout works best in landscape. Keeproom 1.1 was tested on a Samsung Galaxy Tab A11+.
 2. Download the APK from the official release linked above. Compare its SHA-256 digest with the checksum attached to the release.
 3. Open the APK. If Android asks, allow installation from the app you used to open it. You can turn this permission off immediately afterwards.
-4. Open Keeproom. If updating from Merge Room, install over the existing app to preserve local data. The original package ID and signing identity are retained. Back up important work before updates.
+4. Open Keeproom. If updating from Keeproom 1.0 or Merge Room, install over the existing app to preserve local data. The original package ID and signing identity are retained. Back up important work before updates.
 
 ## Make your first slideshow
 
@@ -57,24 +79,33 @@ On tablets, swipe left across the Library to collapse it to initials. Swipe righ
 
 Choose a theme per project or enable one theme for the library. There are eight color palettes and seven illustrated wallpapers plus a plain option.
 
-![Color theme selection with the Lagoon theme active](docs/screenshots/theme.png)
+![Color theme selection with the Porcelain theme active](docs/screenshots/theme.png)
 
 Under **Export**, optional audio normalization estimates the level of each recording and limits gain by its peak. This converts the recordings to mono AAC and requires an extra decoding pass. Leave it off when the recording's original dynamics matter. Automatic saving adds a separate copy to Downloads/Keeproom.
 
-## Backup and restore
+## Standard ZIP export and restore
+
+Open your backup on a PC or in any ZIP app without installing Keeproom. The `files/` folder holds the media and attachments under internal IDs. Use `library.json` to match them to their original names, notes and projects.
 
 ![Backup and restore controls showing the local and cloud destinations](docs/screenshots/backup.png)
 
 1. Open **Settings → Backup & restore** and decide whether to include merged replies.
 2. Choose **Save locally** or **Save to cloud**. For cloud storage, open the Android file picker sidebar and choose an installed, signed-in document provider. Availability depends on the provider and device. Verify that the provider finishes uploading.
-3. Keep the ZIP in a trusted location. It includes private content and **is not encrypted**. Backups are manual.
+3. Keep the ZIP in a trusted location. Anyone with the ZIP can read its contents. Backups are manual. Keeproom never schedules cloud uploads.
 4. Select **Restore ZIP** and choose a Keeproom backup. Items are added as separate copies. Restoring preferences is optional. Network access and app lock are not imported.
 
-Allow enough free space for the restored files. Version 1.0 limits backup metadata to 16 MiB and restores up to 1,000 library entries and 10,000 messages per entry. A ZIP is not proof of origin. Restore only backups you trust.
+Allow enough free space for the restored files. Version 1.1 limits backup metadata to 16 MiB and restores up to 1,000 library entries and 10,000 messages per entry. A ZIP is not proof of origin. Restore only backups you trust.
 
 ## Privacy and storage
 
-- **Network access** is off by default. Turning it on permits title lookups for HTTPS links when sending notes. The destination website then receives a request. Offline links still show their domain. External browser and storage apps manage their own connections.
+**Network access is off by default.** Keeproom makes no internet requests while it is off. Local editing, storage and ZIP export work offline. The switch controls Keeproom itself. Other apps you choose for sharing or storage manage their own connections.
+
+Turning on **Settings → Privacy & network → Network access** allows HTTPS title lookups when sending links, cloud destination selection and GitHub update checks. Websites receive requests for the links you send. Choose a connected provider such as Google Drive in the system picker for a cloud backup. That provider handles the upload.
+
+Under **Settings → Updates**, check manually or allow daily checks when you open the app online. A newer release gives you the choice to open GitHub or defer. Keeproom never installs updates automatically. After 90 days offline, a local reminder lets you stay offline, disable reminders or review the network setting.
+
+![Update preferences on a tablet](docs/screenshots/updates.png)
+
 - **App lock** uses enrolled Android biometrics or device credentials when opening or returning to Keeproom. It also restricts screen capture. Files saved outside Keeproom and exported ZIPs are outside that lock.
 - **Manage storage** lets you inspect large private files, clear temporary files and review downloads. Reset clears the app's private data. Files you saved elsewhere can survive reset or uninstall. Keep a verified backup before deleting data.
 - The app uses Android's picker and share permissions for file access, a foreground service for long jobs, and optional completion notifications.

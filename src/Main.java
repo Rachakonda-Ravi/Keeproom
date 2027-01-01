@@ -82,9 +82,13 @@ public class Main extends Activity {
     return p.getString("name" + id, "");
   }
 
+  Updates updates;
+  boolean resumed;
+
   public void onCreate(Bundle b) {
     super.onCreate(b);
     p = getSharedPreferences("room", 0);
+    updates = new Updates(this);
     key = p.getString("current", "");
     seen = Job.rev;
     if (b != null && b.getString("save") != null)
@@ -108,6 +112,7 @@ public class Main extends Activity {
   }
 
   protected void onDestroy() {
+    updates.cancel();
     handler.removeCallbacksAndMessages(null);
     super.onDestroy();
   }
@@ -121,6 +126,11 @@ public class Main extends Activity {
     if (studio != null && i.getAction() != null && i.getAction().contains("SEND"))
       studio.leave(false);
     receive(i);
+  }
+
+  public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (focused && studio != null) studio.immersive();
   }
 
   public void onConfigurationChanged(android.content.res.Configuration c) {
@@ -261,6 +271,7 @@ public class Main extends Activity {
     }
     startActivityForResult(
         new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, !updates.enabled())
             .setType("*/*")
             .addCategory(Intent.CATEGORY_OPENABLE)
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
@@ -879,7 +890,8 @@ public class Main extends Activity {
       "Export",
       "Privacy & network",
       "Storage",
-      "Backup & restore"
+      "Backup & restore",
+      "Updates"
     };
     final TextView[] nav = new TextView[categories.length];
     final LinearLayout shell = box(0, bar),
@@ -954,6 +966,12 @@ public class Main extends Activity {
             c.drawLine(4, 6, 4, 18, a);
             c.drawLine(20, 6, 20, 18, a);
             break;
+          case 7:
+            c.drawCircle(12, 12, 9, a);
+            c.drawLine(12, 17, 12, 7, a);
+            c.drawLine(8, 11, 12, 7, a);
+            c.drawLine(16, 11, 12, 7, a);
+            break;
           default:
             c.drawArc(3, 3, 21, 21, 190, 306, false, a);
             c.drawLine(3, 4, 3, 11, a);
@@ -993,11 +1011,12 @@ public class Main extends Activity {
         add(rail, row, -1, 58, 0);
         add(rail, new View(Main.this), -1, 4, 0);
       }
-      right.setPadding(d(20), d(10), d(20), d(16));
+      right.setPadding(d(roomy ? 20 : 8), d(10), d(roomy ? 20 : 8), d(16));
+      if (!roomy) heading.setTextSize(16);
       add(shell, right, 0, -1, 1);
       LinearLayout top = box(0, 0);
       add(right, top, -1, 66, 0);
-      if (!roomy) add(top, button("Back", panel, ink, this::back), 70, 42, 0);
+      if (!roomy) add(top, button("Back", panel, ink, this::back), 62, 42, 0);
       heading.setTypeface(Typeface.DEFAULT_BOLD);
       add(top, heading, 0, -1, 1);
       add(top, button("×", panel, ink, sheet.dialog::dismiss), 42, 42, 0);
@@ -1036,8 +1055,8 @@ public class Main extends Activity {
               android.content.res.ColorStateList.valueOf(panel), null, round(Color.WHITE, 10)));
       row.setOnClickListener(v -> go.run());
       add(content, row, -1, 62, 0);
-      add(row, label(title, 16, ink), 0, -1, 1);
-      TextView val = label(value, 15, accent);
+      add(row, label(title, roomy ? 16 : 14, ink), 0, -1, 1);
+      TextView val = label(value, roomy ? 15 : 13, accent);
       val.setGravity(21);
       val.setMaxWidth(d(roomy ? 220 : 135));
       add(row, val, -2, -1, 0);
@@ -1183,6 +1202,8 @@ public class Main extends Activity {
           repaint();
         });
         add(content, sw, -1, 54, 0);
+        switchRow(s, "Editing icons instead of labels", "editorIcons", false);
+        switchRow(s, "Show filenames in Manual Merge", "editorNames", false);
         switchRow(s, "Collapsible sidebar", "collapse", true);
         switchRow(s, "Swipe to open and close", "swipe", true);
         switchRow(s, "Remember sidebar position", "remember", true);
@@ -1201,8 +1222,8 @@ public class Main extends Activity {
         hint("Require biometrics or the device lock when returning to Keeproom.");
         switchRow(s, "Network access", "network", false);
         hint(
-            "Sending an HTTPS link can fetch its title from the website. Cloud saves are handled by"
-                + " the storage app you choose.");
+            "Off by default. Turning this on allows HTTPS link previews, GitHub update checks and"
+                + " cloud destinations. Editing and local storage work offline.");
         switchRow(s, "Confirm before removing items", "confirm", true);
       }
       if (n == 5) {
@@ -1210,6 +1231,26 @@ public class Main extends Activity {
         storage(s);
       }
       if (n == 6) backup(s);
+      if (n == 7) {
+        hint(
+            "Keeproom "
+                + updates.installed
+                + "   ·   "
+                + (updates.enabled() ? "Network access enabled" : "Offline"));
+        s.row("Check for updates", accent, () -> updates.check(true));
+        long last = p.getLong("lastCheck", 0);
+        if (last > 0)
+          hint(
+              "Last checked "
+                  + java.text.DateFormat.getDateTimeInstance(2, 3).format(new Date(last)));
+        switchRow(s, "Check automatically when online", "updateChecks", true);
+        hint(
+            "Checks GitHub once a day while Keeproom is open and Network access is on. You choose"
+                + " whether to open a release.");
+        switchRow(s, "Remind me after 90 days offline", "offlineReminder", true);
+        hint("A reminder stays on this device. It never turns on Network access.");
+        s.row("Privacy & network", ink, () -> open(4));
+      }
     }
   }
 
@@ -1354,6 +1395,7 @@ public class Main extends Activity {
   }
 
   public void onPause() {
+    resumed = false;
     if (studio != null) studio.pause();
     super.onPause();
   }
@@ -1505,7 +1547,7 @@ public class Main extends Activity {
       }
       LinearLayout htxt = box(1, 0);
       add(head, htxt, 0, -2, 1);
-      add(htxt, label(key.isEmpty() ? "Keeproom" : name(key), 19, ink), -1, -2, 0);
+      add(htxt, label(key.isEmpty() ? "Keeproom" : name(key), wide ? 19 : 16, ink), -1, -2, 0);
       int count = 0;
       for (int j = 0; j < list.length(); j++) if (!list.getJSONObject(j).has("out")) count++;
       info =
@@ -1518,6 +1560,7 @@ public class Main extends Activity {
                       + (list.length() - count == 1 ? " reply" : " replies"),
               13,
               sub);
+      if (!wide) info.setTextSize(12);
       info.setPadding(d(10), 0, 0, 0);
       info.setSingleLine();
       ((TextView) htxt.getChildAt(0)).setSingleLine();
@@ -1531,7 +1574,17 @@ public class Main extends Activity {
         projectOptions = edit;
         edit.setVisibility(!wide || compact ? 0 : 8);
       }
-      add(head, button("⚙   Settings", 0, accent, this::settings), -2, 42, 0);
+      if (wide) add(head, button("⚙   Settings", 0, accent, this::settings), -2, 42, 0);
+      else {
+        ImageButton settingsIcon = new ImageButton(this);
+        settingsIcon.setImageResource(android.R.drawable.ic_menu_manage);
+        settingsIcon.setColorFilter(accent);
+        settingsIcon.setBackground(round(panel, 24));
+        settingsIcon.setContentDescription("Settings");
+        settingsIcon.setTooltipText("Settings");
+        settingsIcon.setOnClickListener(v -> settings());
+        add(head, settingsIcon, 42, 42, 0);
+      }
       gap(head, 10);
       scroll = new ScrollView(this);
       scroll.setBackground(paperArt(paper(), false));
@@ -1570,7 +1623,7 @@ public class Main extends Activity {
       }
       LinearLayout foot = box(0, bar);
       add(right, foot, -1, 64, 0);
-      gap(foot, 14);
+      gap(foot, wide ? 14 : 7);
       Glyph attach = new Glyph(false);
       attach.setContentDescription("Add media");
       attach.setTooltipText("Add media");
@@ -1580,7 +1633,7 @@ public class Main extends Activity {
         return true;
       });
       add(foot, attach, 44, 44, 0);
-      gap(foot, 12);
+      gap(foot, wide ? 12 : 6);
       if (collecting) {
         info.setText(queue.size() + " queued   ·   Tap Finish to import");
         add(foot, button("Finish", accent, on, this::batch), 102, 46, 0);
@@ -1596,6 +1649,12 @@ public class Main extends Activity {
           0,
           46,
           1);
+      if (!wide) {
+        TextView mainAction = (TextView) split.getChildAt(0);
+        mainAction.setSingleLine();
+        mainAction.setAutoSizeTextTypeUniformWithConfiguration(
+            11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+      }
       View rule = new View(this);
       rule.setBackgroundColor(mix(accent, on, .3f));
       add(split, rule, 1, 46, 0);
@@ -1603,7 +1662,7 @@ public class Main extends Activity {
       arrow.setContentDescription("Merge options");
       arrow.setOnClickListener(v -> menuMerge(arrow));
       add(split, arrow, 46, 46, 0);
-      gap(foot, 10);
+      gap(foot, wide ? 10 : 6);
       int fx = p.getInt("effect" + key, 0);
       TextView trans =
           button(
@@ -1614,7 +1673,7 @@ public class Main extends Activity {
       trans.setContentDescription("Slideshow transition: " + effects[fx]);
       trans.setTooltipText(effects[fx]);
       add(foot, trans, fx == 0 || !wide ? 46 : -2, 46, 0);
-      gap(foot, 14);
+      gap(foot, wide ? 14 : 6);
       if (collecting) {
         split.setVisibility(View.GONE);
         trans.setVisibility(View.GONE);
@@ -1715,6 +1774,7 @@ public class Main extends Activity {
       }
     startActivityForResult(
         new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, !updates.enabled())
             .setType(getContentResolver().getType(Files.uri(f)))
             .putExtra(Intent.EXTRA_TITLE, filename),
         2);
@@ -1836,6 +1896,7 @@ public class Main extends Activity {
   float dragStartY;
 
   public boolean dispatchTouchEvent(MotionEvent e) {
+    if (studio != null && studio.swipe(e)) return true;
     if (e.getActionMasked() == MotionEvent.ACTION_DOWN) lastDownY = e.getRawY();
     int action = e.getActionMasked();
     float x = e.getX(), y = e.getY();
@@ -1920,7 +1981,8 @@ public class Main extends Activity {
         return;
       }
       p.edit().putBoolean(pref, value).apply();
-      if (pref.equals("network") && !value) Links.cancel();
+      if (pref.equals("network")) updates.network(value);
+      if (pref.equals("updateChecks") && !value) updates.cancel();
       if (pref.equals("notify") && value) notifications();
       if (pref.equals("remember") && !value) p.edit().remove("collapsed").apply();
       if (pref.equals("collapse")) {
@@ -1985,10 +2047,13 @@ public class Main extends Activity {
 
   protected void onResume() {
     super.onResume();
+    resumed = true;
+    updates.resume();
     secure();
     if (locked)
       authenticate(() -> {
         locked = false;
+        updates.resume();
         getWindow().getDecorView().setVisibility(View.VISIBLE);
         if (incoming != null) {
           Intent i = incoming;
@@ -2015,7 +2080,7 @@ public class Main extends Activity {
     mediaChoice(
         s,
         "Save to cloud",
-        "Choose a connected provider in the file picker sidebar.",
+        "Choose a connected provider in the file picker. Requires Network access.",
         () -> zip(false));
     switchRow(s, "Restore preferences too", "restorePrefs", false);
     mediaChoice(
@@ -2025,14 +2090,29 @@ public class Main extends Activity {
         () ->
             startActivityForResult(
                 new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, !updates.enabled())
                     .setType("*/*")
                     .addCategory(Intent.CATEGORY_OPENABLE),
                 61));
-    TextView note = label("ZIP files are unencrypted. Choose a trusted location.", 14, sub);
+    TextView note =
+        label(
+            "Open the standard ZIP on a PC or in a ZIP app. Anyone with the archive can read its"
+                + " files. Store it somewhere private.",
+            14,
+            sub);
+    note.setMaxLines(6);
     add(s.body, note, -1, -2, 0);
   }
 
   void zip(boolean local) {
+    if (!local && !updates.enabled()) {
+      confirm(
+          "Cloud saves are offline",
+          "Enable Network access to choose a cloud provider, or use Save locally.",
+          "Review settings",
+          () -> settingsPanel.open(4));
+      return;
+    }
     Intent i =
         new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .setType("application/zip")
@@ -2337,10 +2417,28 @@ public class Main extends Activity {
     TextView body = label(value, 16, ink);
     body.setMaxLines(Integer.MAX_VALUE);
     body.setTextIsSelectable(true);
-    body.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
-    body.setLinksClickable(true);
+    body.setAutoLinkMask(0);
     body.setLinkTextColor(accent);
     body.setText(value);
+    android.text.SpannableString linked = new android.text.SpannableString(value);
+    android.text.util.Linkify.addLinks(linked, android.text.util.Linkify.WEB_URLS);
+    for (android.text.style.URLSpan old :
+        linked.getSpans(0, linked.length(), android.text.style.URLSpan.class)) {
+      int start = linked.getSpanStart(old), end = linked.getSpanEnd(old);
+      linked.removeSpan(old);
+      linked.setSpan(
+          new android.text.style.ClickableSpan() {
+            public void onClick(View v) {
+              if (updates.enabled()) old.onClick(v);
+              else unavailable();
+            }
+          },
+          start,
+          end,
+          33);
+    }
+    body.setText(linked);
+    body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
     add(card, body, -1, -2, 0);
     LinearLayout bottom = box(0, 0);
     add(card, bottom, -1, 42, 0);

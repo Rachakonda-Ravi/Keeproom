@@ -1,4 +1,4 @@
-# Build Keeproom 1.0 locally
+# Build Keeproom 1.1 locally
 
 Use Windows, PowerShell 7, a JDK with Java 11 compilation support, Android SDK Platform 35 and Android SDK Build Tools 35.0.0. The published build was compiled with JDK 26.0.2. The minimum supported Android version is 10 (API 29). No Gradle dependencies, network keys or backend services are required.
 
@@ -50,6 +50,7 @@ A self-signed build cannot update an official build with a different key. Uninst
 | Output.java | Project settings and encoder capabilities |
 | Archive.java | ZIP serialization and additive restore |
 | Files.java | Read-only URI sharing |
+| Updates.java | Optional GitHub release checks and offline reminders |
 | Links.java | Optional HTTPS page titles |
 | Numbers.java | Offline number template matching |
 | Paper.java, Plumes.java | Original wallpapers |
